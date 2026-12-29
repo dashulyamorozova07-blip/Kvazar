@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Квазар</title>
+    <meta
+      name="description"
+      content="Веб-синтезатор «Квазар» о том, о чём поёт чёрная дыра. В центре чёрная дыра с сияющим 3D диском из пыли, свет позади неё изгибается дугой. Исполнитель наигрывает мелодию кликами, отдаёт ноты дыре, доводит до взрыва и отпускает их. Три голоса: Голос, Бездна, Пульсар, выбор формы волны, эффекты, новая мелодия, аккорды или перелив, сетка ритма и фейдер глубины."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Geologica:wght@400;500&display=swap"
+    />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="css/reset.css" />
+    <link rel="stylesheet" href="css/style.css" />
+  </head>
+  <body>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <symbol id="wave-sine" viewBox="0 0 40 20">
+        <path d="M2 10C8-2 12-2 20 10S32 22 38 10" />
+      </symbol>
+      <symbol id="wave-triangle" viewBox="0 0 40 20">
+        <path d="M2 10 11 2 29 18 38 10" />
+      </symbol>
+      <symbol id="wave-square" viewBox="0 0 40 20">
+        <path d="M2 10V3H20V17H38V10" />
+      </symbol>
+      <symbol id="wave-sawtooth" viewBox="0 0 40 20">
+        <path d="M2 17 20 3V17L38 3" />
+      </symbol>
+    </svg>
+
+    <!-- Космос: пыль и чёрная дыра -->
+    <canvas id="dust" aria-hidden="true"></canvas>
+    <!-- Слова дыры после взрыва -->
+    <p id="line" aria-live="polite"></p>
+    <main class="App">
+      <!-- Общий пульт: название, глубина и запуск -->
+      <header class="TopBar">
+        <h1 class="Wordmark">Квазар</h1>
+        <div class="DepthFader">
+          <div
+            class="DepthFader__parts"
+            id="parts"
+            role="group"
+            aria-label="Части сета"
+          ></div>
+          <input
+            id="depth"
+            type="range"
+            min="0"
+            max="0.75"
+            step="0.005"
+            value="0"
+            aria-label="Глубина"
+          />
+        </div>
+        <div class="Common">
+          <!-- автопилот сам ведёт ползунок глубины, ноты остаются за исполнителем -->
+          <button class="RideButton" id="ride" aria-pressed="false" disabled>
+            автопилот
+          </button>
+          <button class="PlayButton" id="play" aria-pressed="false" disabled>
+            загрузка
+          </button>
+        </div>
+      </header>
+
+      <!-- ГОЛОС: синт 1 -->
+      <section class="Voice Voice--voice" data-voice="voice">
+        <div class="Voice__header">
+          <h2 class="Voice__name">Голос<i></i></h2>
+          <button class="ToggleButton" aria-pressed="true">вкл</button>
+        </div>
+        <div class="Voice__body">
+          <div class="Switch" role="group" aria-label="Форма волны">
+            <button data-wave="sine" aria-label="синус" title="синус">
+              <svg><use href="#wave-sine" /></svg>
+            </button>
+            <button
+              data-wave="triangle"
+              aria-label="треугольник"
+              title="треугольник"
+            >
+              <svg><use href="#wave-triangle" /></svg>
+            </button>
+            <button data-wave="square" aria-label="квадрат" title="квадрат">
+              <svg><use href="#wave-square" /></svg>
+            </button>
+            <button data-wave="sawtooth" aria-label="пила" title="пила">
+              <svg><use href="#wave-sawtooth" /></svg>
+            </button>
+          </div>
+          <!-- эффекты стоят в том порядке, в каком через них проходит звук -->
+          <label class="Fader"
+            ><span class="Fader__label">мерцание</span
+            ><input
+              id="voice-tremolo"
+              data-effect="tremolo"
+              type="range"
+              min="0"
+              max="1"
+              step="0.01"
+              value="0.08"
+          /></label>
+          <label class="Fader"
+            ><span class="Fader__label">эхо</span
+            ><input
+              id="voice-delay"
+              data-effect="delay"
+              type="range"
+              min="0"
+              max="1"
+              step="0.01"
+              value="0.26"
+          /></label>
+          <label class="Fader"
+            ><span class="Fader__label">зал</span
+            ><input
+              id="voice-reverb"
+              data-effect="reverb"
+              type="range"
+              min="0"
+              max="1"
+              step="0.01"
+              value="0.62"
+          /></label>
+          <label class="Fader"
+            ><span class="Fader__label">громкость</span
+            ><input
+              id="voice-volume"
+              data-channel="volume"
+              type="range"
+              min="-40"
+              max="0"
+              step="0.5"
+              value="-8"
+          /></label>
+          <div class="Tune">
+            <button class="Wipe" id="tune">новая мелодия</button>
+            <button class="Wipe" id="wipe">стереть</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Кольцо нот вокруг дыры -->
+      <section
+        class="Stage"
+        aria-label="Клик в пространство играет ноту, клик по ноте отдаёт её чёрной дыре"
+      >
+        <div class="Plate" id="plate">
+          <svg viewBox="0 0 100 100" aria-hidden="true"><g id="ticks"></g></svg>
+          <div id="notes"></div>
+        </div>
+        <div id="aim" hidden></div>
+      </section>
+
+      <!-- БЕЗДНА: синт 2 -->
+      <section class="Voice Voice--void" data-voice="void">
+        <div class="Voice__header">
+          <h2 class="Voice__name">Бездна<i></i></h2>
+          <button class="ToggleButton" aria-pressed="true">вкл</button>
+        </div>
+        <div class="Voice__body">
+          <div class="Switch" role="group" aria-label="Форма волны">
+            <button data-wave="sine" aria-label="синус" title="синус">
+              <svg><use href="#wave-sine" /></svg>
+            </button>
+            <button
+              data-wave="triangle"
+              aria-label="треугольник"
+              title="треугольник"
+            >
+              <svg><use href="#wave-triangle" /></svg>
+            </button>
+            <button data-wave="square" aria-label="квадрат" title="квадрат">
+              <svg><use href="#wave-square" /></svg>
+            </button>
+            <button data-wave="sawtooth" aria-label="пила" title="пила">
+              <svg><use href="#wave-sawtooth" /></svg>
+            </button>
+          </div>
+          <!-- эффекты стоят в том порядке, в каком через них проходит звук -->
+          <label class="Fader"
+            ><span class="Fader__label">перегруз</span
+            ><input
+              id="void-distortion"
+              data-effect="distortion"
+              type="range"
+              min="0"
+              max="1"
+              step="0.01"
+              value="0"
+          /></label>
+          <label class="Fader"
+            ><span class="Fader__label">эхо</span
+            ><input
+              id="void-delay"
+              data-effect="delay"
+              type="range"
+              min="0"
+              max="1"
+              step="0.01"
+              value="0.15"
+          /></label>
+          <label class="Fader"
+            ><span class="Fader__label">зал</span
+            ><input
+              id="void-reverb"
+              data-effect="reverb"
+              type="range"
+              min="0"
+              max="1"
+              step="0.01"
+              value="0.66"
+          /></label>
+          <label class="Fader"
+            ><span class="Fader__label">громкость</span
+            ><input
+              id="void-volume"
+              data-channel="volume"
+              type="range"
+              min="-40"
+              max="0"
+              step="0.5"
+              value="-9"
+          /></label>
+          <div class="Tune">
+            <button class="Wipe" id="long" aria-pressed="true">аккорды</button>
+            <button class="Wipe" id="wavy" aria-pressed="false">перелив</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ПУЛЬСАР: удары. Слева слова дыры, справа эффекты -->
+      <section class="Pulsar Voice--pulsar" data-voice="pulsar">
+        <div class="Say">
+          <p id="say"></p>
+          <span class="count" id="count"></span>
+          <div>
+            <button class="give" id="give">отдать ↓</button
+            ><button id="back">отпустить ↑</button>
+          </div>
+        </div>
+        <div class="Pulsar__main">
+          <div class="Voice__header">
+            <h2 class="Voice__name">Пульсар<i></i></h2>
+            <button class="ToggleButton" aria-pressed="true">вкл</button>
+          </div>
+          <!-- Сетка ритма: ряды строятся из настроек, клик меняет шаг -->
+          <div class="StepGrid" id="grid"></div>
+        </div>
+        <div class="Pulsar__side">
+          <label class="Fader"
+            ><span class="Fader__label">эхо</span
+            ><input
+              id="pulsar-delay"
+              data-effect="delay"
+              type="range"
+              min="0"
+              max="1"
+              step="0.01"
+              value="0.1"
+          /></label>
+          <label class="Fader"
+            ><span class="Fader__label">зал</span
+            ><input
+              id="pulsar-reverb"
+              data-effect="reverb"
+              type="range"
+              min="0"
+              max="1"
+              step="0.01"
+              value="0.6"
+          /></label>
+          <label class="Fader"
+            ><span class="Fader__label">громкость</span
+            ><input
+              id="pulsar-volume"
+              data-channel="volume"
+              type="range"
+              min="-40"
+              max="0"
+              step="0.5"
+              value="-8"
+          /></label>
+        </div>
+      </section>
+    </main>
+
+    <script src="https://unpkg.com/tone@15.1.22/build/Tone.js"></script>
+    <script src="js/settings.js"></script>
+    <script src="js/sequences.js"></script>
+    <script src="js/store.js"></script>
+    <script src="js/audio.js"></script>
+    <script src="js/composition.js"></script>
+    <script src="js/interface.js"></script>
+    <script src="js/shaders.js"></script>
+    <script src="js/space.js"></script>
+    <script src="js/render.js"></script>
+    <script src="js/motion.js"></script>
+    <script src="js/controls.js"></script>
+    <script src="js/start.js"></script>
+  </body>
+</html>
